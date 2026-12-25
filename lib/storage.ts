@@ -2,7 +2,8 @@ import type { StockInput } from '@/lib/allocate'
 
 export interface SavedInputs {
   total: string
-  commission: string
+  brokerFixed: string
+  brokerPercent: string
   stocks: StockInput[]
 }
 
@@ -24,13 +25,19 @@ export function loadInputs(): SavedInputs | null {
     const data = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')
     if (
       typeof data?.total !== 'string' ||
-      typeof data.commission !== 'string' ||
+      typeof data.brokerFixed !== 'string' ||
+      typeof data.brokerPercent !== 'string' ||
       !Array.isArray(data.stocks) ||
       !data.stocks.every(isStock)
     ) {
       return null
     }
-    return { total: data.total, commission: data.commission, stocks: data.stocks }
+    return {
+      total: data.total,
+      brokerFixed: data.brokerFixed,
+      brokerPercent: data.brokerPercent,
+      stocks: data.stocks,
+    }
   } catch {
     return null
   }
