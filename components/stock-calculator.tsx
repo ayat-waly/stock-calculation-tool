@@ -1,33 +1,52 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Plus, Trash2, TrendingUp, Wallet, Coins } from 'lucide-react'
 import { allocate, type StockInput } from '@/lib/allocate'
+import { loadInputs, saveInputs } from '@/lib/storage'
 
 const fmt = (n: number) =>
   n.toLocaleString('en-US', { maximumFractionDigits: 2 })
 
-let counter = 4
-
 export function StockCalculator() {
   const [total, setTotal] = useState<string>('5000')
+  const [commission, setCommission] = useState<string>('')
   const [stocks, setStocks] = useState<StockInput[]>([
     { id: 's1', name: 'Amoc', price: 8 },
     { id: 's2', name: 'Olfi', price: 23 },
     { id: 's3', name: 'Orwe', price: 24 },
     { id: 's4', name: 'Swdy', price: 87 },
   ])
+  const [loaded, setLoaded] = useState(false)
+
+  // القراءة بعد أول عرض عشان الصفحة المبنية مسبقًا تطابق المتصفح
+  useEffect(() => {
+    const saved = loadInputs()
+    if (saved) {
+      setTotal(saved.total)
+      setCommission(saved.commission)
+      setStocks(saved.stocks)
+    }
+    setLoaded(true)
+  }, [])
+
+  useEffect(() => {
+    if (loaded) saveInputs({ total, commission, stocks })
+  }, [loaded, total, commission, stocks])
 
   const totalNum = Number.parseFloat(total) || 0
+  const commissionNum = Math.max(0, Number.parseFloat(commission) || 0)
 
   const result = useMemo(
-    () => allocate(totalNum, stocks),
-    [totalNum, stocks],
+    () => allocate(totalNum, stocks, commissionNum),
+    [totalNum, stocks, commissionNum],
   )
 
   const addStock = () => {
-    counter += 1
-    setStocks((prev) => [...prev, { id: `s${counter}`, name: '', price: 0 }])
+    setStocks((prev) => {
+      const lastId = Math.max(0, ...prev.map((s) => Number(s.id.slice(1)) || 0))
+      return [...prev, { id: `s${lastId + 1}`, name: '', price: 0 }]
+    })
   }
 
   const removeStock = (id: string) => {
@@ -89,8 +108,30 @@ export function StockCalculator() {
                 جنيه
               </span>
             </div>
+            <label
+              htmlFor="commission-input"
+              className="mt-4 mb-2 block text-sm font-semibold text-foreground"
+            >
+              نسبة عمولة السمسرة
+            </label>
+            <div className="relative">
+              <input
+                id="commission-input"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="any"
+                value={commission}
+                onChange={(e) => setCommission(e.target.value)}
+                className="w-full rounded-xl bg-input px-4 py-3 text-lg font-semibold text-foreground outline-none ring-ring/50 transition focus:ring-2"
+                placeholder="0"
+              />
+              <span className="absolute end-4 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                %
+              </span>
+            </div>
             <p className="mt-3 text-xs text-muted-foreground leading-relaxed">
-              الشرط الأساسي: لا يقل الشراء لكل سهم عن 1,000 — والمتبقي يتوزع
+              الشرط الأساسي: لا يقل الشراء لكل سهم عن 1,000 قبل العمولة — والمتبقي يتوزع
               بالتساوي مع مراعاة سعر كل سهم
             </p>
           </section>
@@ -184,6 +225,11 @@ export function StockCalculator() {
             <p className="mt-1 text-xs text-secondary-foreground/70">
               من أصل {fmt(totalNum)} — نسبة الاستفادة {usagePercent}%
             </p>
+            {commissionNum > 0 && (
+              <p className="mt-1 text-xs text-secondary-foreground/70">
+                شامل عمولة {fmt(result.totalCommission)}
+              </p>
+            )}
             <div
               className="mt-4 h-2 overflow-hidden rounded-full bg-secondary-foreground/15"
               role="progressbar"
@@ -221,7 +267,8 @@ export function StockCalculator() {
             <p className="mt-1 text-xs text-accent-foreground/70">
               {result.allocations.length > 0 &&
               result.remainder <
-                Math.min(...result.allocations.map((a) => a.price))
+                Math.min(...result.allocations.map((a) => a.price)) *
+                  (1 + commissionNum / 100)
                 ? 'أقل من سعر أرخص سهم — أقصى استفادة متحققة'
                 : 'باقي من المبلغ بعد التوزيع'}
             </p>
@@ -250,6 +297,9 @@ export function StockCalculator() {
                   <th className="pb-3 pe-4 text-start font-medium">السهم</th>
                   <th className="pb-3 pe-4 text-start font-medium">سعر السهم</th>
                   <th className="pb-3 pe-4 text-start font-medium">عدد الأسهم للشراء</th>
+                  {commissionNum > 0 && (
+                    <th className="pb-3 pe-4 text-start font-medium">العمولة</th>
+                  )}
                   <th className="pb-3 text-start font-medium">إجمالي التكلفة</th>
                 </tr>
               </thead>
@@ -265,6 +315,11 @@ export function StockCalculator() {
                         {fmt(a.shares)}
                       </span>
                     </td>
+                    {commissionNum > 0 && (
+                      <td className="py-3 pe-4 text-muted-foreground">
+                        {fmt(a.commission)}
+                      </td>
+                    )}
                     <td className="py-3 font-semibold text-foreground">{fmt(a.cost)}</td>
                   </tr>
                 ))}
